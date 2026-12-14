@@ -1,0 +1,4 @@
+storePassword=MEVCUT_UPLOAD_KEYSTORE_PAROLASI
+keyPassword=MEVCUT_UPLOAD_KEY_PAROLASI
+keyAlias=MEVCUT_UPLOAD_KEY_ALIAS
+storeFile=C:/guvenli/konum/upload-keystore.jks

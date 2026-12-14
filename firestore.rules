@@ -1,0 +1,92 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function owns(businessId) {
+      return verified()
+        && exists(/databases/$(database)/documents/businesses/$(businessId))
+        && get(/databases/$(database)/documents/businesses/$(businessId)).data.ownerId == request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow create: if request.auth != null && request.auth.uid == userId
+        && request.resource.data.role == 'owner'
+        && request.resource.data.businessId == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.emailVerified == request.auth.token.email_verified;
+      allow read, delete: if verified() && request.auth.uid == userId;
+      allow update: if verified() && request.auth.uid == userId
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.businessId == resource.data.businessId
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (request.resource.data.emailVerified == resource.data.emailVerified
+          || (resource.data.emailVerified == false && request.resource.data.emailVerified == true));
+    }
+
+    match /businesses/{businessId} {
+      allow create: if verified()
+        && request.auth.uid == businessId
+        && request.resource.data.ownerId == request.auth.uid;
+      allow read, delete: if owns(businessId);
+      allow update: if owns(businessId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.limits == resource.data.limits;
+
+      match /tables/{documentId} {
+        allow read, update, delete: if owns(businessId);
+        allow create: if false;
+      }
+
+      match /waiters/{documentId} {
+        allow read, update, delete: if owns(businessId);
+        allow create: if false;
+      }
+
+      match /devices/{documentId} {
+        allow read, create, update, delete: if owns(businessId);
+      }
+
+      match /{subCollection}/{documentId} {
+        allow read, write: if false;
+      }
+    }
+
+    match /publicBusinesses/{businessId} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if verified() && request.auth.uid == businessId;
+      allow update: if owns(businessId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if owns(businessId);
+
+      match /menuItems/{itemId} {
+        allow read: if resource.data.active == true || owns(businessId);
+        allow create, update: if owns(businessId)
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 120
+          && request.resource.data.active is bool
+          && (!request.resource.data.keys().hasAny(['imagePath'])
+            || request.resource.data.imagePath == ''
+            || request.resource.data.imagePath.matches('businesses/' + businessId + '/menu/.*'));
+        allow delete: if owns(businessId);
+      }
+
+      match /feedback/{feedbackId} {
+        allow create: if false;
+        allow read, update, delete: if owns(businessId);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
